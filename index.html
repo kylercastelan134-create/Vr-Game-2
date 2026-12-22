@@ -1,0 +1,59 @@
+using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody))]
+public class GorillaMovement : MonoBehaviour
+{
+    public Transform leftHand, rightHand;
+    public float handRadius = 0.08f, jumpBoost = 1.15f, maxSpeed = 7f;
+
+    Rigidbody rb;
+    Vector3 lastL, lastR;
+    bool wasTouching;
+    int mask = ~(1 << 2); // ignore the player's layer
+
+    void Start()
+    {
+        rb = GetComponent<Rigidbody>();
+        rb.freezeRotation = true;
+        lastL = leftHand.position;
+        lastR = rightHand.position;
+    }
+
+    void FixedUpdate()
+    {
+        bool l = Solve(leftHand, ref lastL, out Vector3 moveL);
+        bool r = Solve(rightHand, ref lastR, out Vector3 moveR);
+        bool touching = l || r;
+
+        if (touching)
+        {
+            Vector3 move = (moveL + moveR) / (l && r ? 2 : 1);
+            rb.linearVelocity = Vector3.ClampMagnitude(move / Time.fixedDeltaTime, maxSpeed);
+        }
+        else if (wasTouching)
+        {
+            rb.linearVelocity = Vector3.ClampMagnitude(rb.linearVelocity * jumpBoost, maxSpeed);
+        }
+
+        rb.useGravity = !touching;
+        wasTouching = touching;
+    }
+
+    bool Solve(Transform hand, ref Vector3 last, out Vector3 correction)
+    {
+        correction = Vector3.zero;
+        Vector3 goal = hand.position;
+        if (Vector3.Distance(last, goal) > 1f) last = goal; // unstick
+
+        Vector3 move = goal - last + Vector3.down * 0.015f;
+        if (Physics.SphereCast(last, handRadius, move.normalized, out RaycastHit hit,
+                               move.magnitude, mask, QueryTriggerInteraction.Ignore))
+        {
+            last = hit.point + hit.normal * (handRadius + 0.01f);
+            correction = last - goal;
+            return true;
+        }
+        last = goal;
+        return false;
+    }
+}
